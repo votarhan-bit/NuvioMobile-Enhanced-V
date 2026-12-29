@@ -3,6 +3,7 @@ package com.nuvio.app.features.home.components
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
+import com.nuvio.app.core.ui.LocalDownloadedContentLookup
 import com.nuvio.app.core.ui.NuvioPosterCard
 import com.nuvio.app.core.ui.NuvioPosterShape
 import com.nuvio.app.core.ui.PosterCardStyleUiState
@@ -19,6 +20,7 @@ fun HomePosterCard(
     useLandscapeBackdropMode: Boolean = false,
     isWatched: Boolean = false,
     isInLibrary: Boolean? = null,
+    isDownloaded: Boolean? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     showLandscapeOverlay: Boolean = true,
@@ -40,6 +42,7 @@ fun HomePosterCard(
         bottomLeftText = if (isLandscapeMode && showLandscapeOverlay && effectiveLandscapePoster.isNullOrBlank() && item.logo.isNullOrBlank() && !posterCardStyle.hideLabelsEnabled) item.name else null,
         isWatched = isWatched,
         isInLibrary = isInLibrary ?: LocalLibraryMembershipLookup.current.contains(item.id, item.type),
+        isDownloaded = isDownloaded ?: LocalDownloadedContentLookup.current.contains(item.id),
         onClick = onClick,
         onLongClick = onLongClick,
     )

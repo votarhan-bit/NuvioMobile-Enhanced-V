@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.episode_cd_rewatched
 import nuvio.composeapp.generated.resources.cd_in_library
 import nuvio.composeapp.generated.resources.episodes_cd_watched
+import nuvio.composeapp.generated.resources.provider_downloaded
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -67,6 +69,28 @@ fun NuvioLibraryBadge(
         Icon(
             imageVector = Icons.Default.Bookmark,
             contentDescription = stringResource(Res.string.cd_in_library),
+            tint = palette.onSecondary,
+            modifier = Modifier.size(NuvioTokens.Icon.xs),
+        )
+    }
+}
+
+@Composable
+fun NuvioDownloadedBadge(
+    modifier: Modifier = Modifier,
+) {
+    val tokens = MaterialTheme.nuvio
+    val palette = MaterialTheme.themePalette
+    Box(
+        modifier = modifier
+            .size(NuvioTokens.Icon.md)
+            .clip(tokens.shapes.avatar)
+            .background(palette.accentBrush()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Download,
+            contentDescription = stringResource(Res.string.provider_downloaded),
             tint = palette.onSecondary,
             modifier = Modifier.size(NuvioTokens.Icon.xs),
         )
@@ -142,21 +166,32 @@ fun BoxScope.NuvioPosterWatchedOverlay(
     modifier: Modifier = Modifier,
     padding: Dp = NuvioTokens.Space.s6,
     isInLibrary: Boolean = false,
+    isDownloaded: Boolean = false,
 ) {
-    NuvioAnimatedWatchedBadge(
-        isVisible = isWatched,
+    Row(
         modifier = modifier
             .align(Alignment.TopEnd)
             .padding(padding),
-    )
-    AnimatedVisibility(
-        visible = isInLibrary && !isWatched,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = modifier
-            .align(Alignment.TopEnd)
-            .padding(padding),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        NuvioLibraryBadge()
+        Box(contentAlignment = Alignment.Center) {
+            NuvioAnimatedWatchedBadge(isVisible = isWatched)
+            AnimatedVisibility(
+                visible = isInLibrary && !isWatched,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                NuvioLibraryBadge()
+            }
+        }
+        AnimatedVisibility(
+            visible = isDownloaded,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            NuvioDownloadedBadge(
+                modifier = if (isWatched || isInLibrary) Modifier.padding(start = 4.dp) else Modifier,
+            )
+        }
     }
 }

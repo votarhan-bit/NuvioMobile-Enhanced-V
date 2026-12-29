@@ -230,4 +230,117 @@ internal actual object DownloadsLiveStatusPlatform {
                     runBlocking { getString(Res.string.downloads_live_downloading_with_total, detail, downloaded, total) }
                 } else {
                     runBlocking { getString(Res.string.downloads_live_downloading, detail, downloaded) }
-                
+                }
+                val progress = progressPercent(item)
+                if (progress >= 0) "$progress% • $baseText" else baseText
+            }
+
+            DownloadStatus.Paused -> runBlocking { getString(Res.string.downloads_live_paused, detail) }
+            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: runBlocking { getString(Res.string.downloads_live_failed) }
+            DownloadStatus.Completed -> runBlocking { getString(Res.string.downloads_live_completed) }
+            DownloadStatus.Queued -> runBlocking { getString(Res.string.downloads_status_queued) }
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L).toDouble()
+        val units = runBlocking {
+            arrayOf(
+                getString(Res.string.unit_bytes_b),
+                getString(Res.string.unit_bytes_kb),
+                getString(Res.string.unit_bytes_mb),
+                getString(Res.string.unit_bytes_gb),
+                getString(Res.string.unit_bytes_tb),
+            )
+        }
+        var value = safe
+        var unitIndex = 0
+        while (value >= 1024.0 && unitIndex < units.lastIndex) {
+            value /= 1024.0
+            unitIndex += 1
+        }
+        return if (unitIndex == 0) {
+            "${value.toLong()} ${units[unitIndex]}"
+        } else {
+            "${"%.1f".format(value)} ${units[unitIndex]}"
+        }
+    }
+
+    private fun progressPercent(item: DownloadItem): Int {
+        val total = item.totalBytes?.takeIf { it > 0L } ?: return -1
+        return ((item.downloadedBytes.toDouble() / total.toDouble()) * 100.0)
+            .toInt()
+            .coerceIn(0, 100)
+    }
+
+    private fun clearTracking(downloadId: String) {
+        lastRenderStateById.remove(downloadId)
+        lastNotifyAtById.remove(downloadId)
+        lastNotifyPercentById.remove(downloadId)
+        lastNotifyStatusById.remove(downloadId)
+    }
+
+    private fun buildActionPendingIntent(
+        context: Context,
+        action: String,
+        downloadId: String,
+        fileName: String,
+    ): PendingIntent {
+        val intent = Intent(context, DownloadsNotificationActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(DownloadsNotificationActionReceiver.extraDownloadId, downloadId)
+            putExtra(AndroidDownloadScheduler.FILE_NAME, fileName)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            notificationId("$action:$downloadId"),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun ensureNotificationChannel() {
+        val context = appContext ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        if (manager.getNotificationChannel(channelId) != null) return
+
+        manager.createNotificationChannel(
+            NotificationChannel(
+                channelId,
+                runBlocking { getString(Res.string.downloads_channel_name) },
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = runBlocking { getString(Res.string.downloads_channel_description) }
+            },
+        )
+    }
+
+    private fun canPostNotifications(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val permissionState = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+            if (permissionState != PackageManager.PERMISSION_GRANTED) {
+                return false
+            }
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences(notificationsPrefName, Context.MODE_PRIVATE)
+
+    internal fun notificationId(downloadId: String): Int = (downloadId.hashCode() and Int.MAX_VALUE).coerceAtLeast(1)
+
+    private data class RenderState(
+        val status: DownloadStatus,
+        val progressPercent: Int,
+        val downloadedBucket: Long,
+        val totalBytes: Long?,
+        val errorMessage: String?,
+    )
+}

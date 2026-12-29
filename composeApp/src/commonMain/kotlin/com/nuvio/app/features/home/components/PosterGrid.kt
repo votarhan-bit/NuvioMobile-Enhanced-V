@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
+import com.nuvio.app.core.ui.LocalDownloadedContentLookup
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.NuvioPosterWatchedOverlay
 import com.nuvio.app.features.library.LocalLibraryMembershipLookup
@@ -184,6 +185,7 @@ private fun PosterGridTile(
             NuvioPosterWatchedOverlay(
                 isWatched = isWatched,
                 isInLibrary = LocalLibraryMembershipLookup.current.contains(item.id, item.type),
+                isDownloaded = LocalDownloadedContentLookup.current.contains(item.id),
             )
         }
         if (!hideLabels) {

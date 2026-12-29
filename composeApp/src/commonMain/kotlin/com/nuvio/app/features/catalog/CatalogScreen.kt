@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.core.ui.LocalDownloadedContentLookup
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
@@ -223,6 +224,7 @@ fun CatalogScreen(
                             ),
                             isInLibrary = target !is CatalogTarget.Library &&
                                 libraryMembershipLookup.contains(item.id, item.type),
+                            isDownloaded = LocalDownloadedContentLookup.current.contains(item.id),
                             onClick = onPosterClick?.let { { it(item) } },
                             onLongClick = onPosterLongClick?.let { { it(item) } },
                         )
@@ -306,6 +308,7 @@ private fun CatalogPosterTile(
     hideLabels: Boolean,
     isWatched: Boolean,
     isInLibrary: Boolean,
+    isDownloaded: Boolean,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -354,6 +357,7 @@ private fun CatalogPosterTile(
             NuvioPosterWatchedOverlay(
                 isWatched = isWatched,
                 isInLibrary = isInLibrary,
+                isDownloaded = isDownloaded,
             )
         }
         if (!hideLabels) {

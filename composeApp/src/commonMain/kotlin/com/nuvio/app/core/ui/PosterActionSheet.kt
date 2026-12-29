@@ -113,6 +113,21 @@ fun NuvioAnimatedWatchedBadge(
 }
 
 @Composable
+private fun NuvioAnimatedLibraryBadge(
+    isVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        NuvioLibraryBadge()
+    }
+}
+
+@Composable
 fun NuvioRewatchBadge(
     modifier: Modifier = Modifier,
 ) {
@@ -176,13 +191,7 @@ fun BoxScope.NuvioPosterWatchedOverlay(
     ) {
         Box(contentAlignment = Alignment.Center) {
             NuvioAnimatedWatchedBadge(isVisible = isWatched)
-            AnimatedVisibility(
-                visible = isInLibrary && !isWatched,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                NuvioLibraryBadge()
-            }
+            NuvioAnimatedLibraryBadge(isVisible = isInLibrary && !isWatched)
         }
         AnimatedVisibility(
             visible = isDownloaded,

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,9 +22,13 @@ internal actual object DownloadsLiveStatusPlatform {
     private const val channelId = "downloads_live_status"
     private const val notificationsPrefName = "nuvio_download_live_notifications"
     private const val trackedDownloadIdsKey = "tracked_download_ids"
+    private const val progressUpdateThrottleMs = 750L
 
     private var appContext: Context? = null
     private val lastRenderStateById = mutableMapOf<String, RenderState>()
+    private val lastNotifyAtById = mutableMapOf<String, Long>()
+    private val lastNotifyPercentById = mutableMapOf<String, Int>()
+    private val lastNotifyStatusById = mutableMapOf<String, DownloadStatus>()
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -71,7 +76,7 @@ internal actual object DownloadsLiveStatusPlatform {
         val staleIds = trackedBefore - trackedNow
         staleIds.forEach { downloadId ->
             manager.cancel(notificationId(downloadId))
-            lastRenderStateById.remove(downloadId)
+            clearTracking(downloadId)
         }
 
         preferences(context)
@@ -84,17 +89,40 @@ internal actual object DownloadsLiveStatusPlatform {
         val context = appContext ?: return
         if (!canPostNotifications(context)) return
         val manager = NotificationManagerCompat.from(context)
+
         if (item.status == DownloadStatus.Completed) {
-            removeNotification(item.id)
-        } else {
-            val active = item.status == DownloadStatus.Downloading
-            manager.cancel(notificationId(if (active) "inactive:${item.id}" else item.id))
-            manager.notify(notificationId(if (active) item.id else "inactive:${item.id}"), buildNotification(context, item))
+            manager.cancel(notificationId(item.id))
+            clearTracking(item.id)
+            manager.notify(notificationId("inactive:${item.id}"), buildNotification(context, item))
+            return
         }
+
+        val active = item.status == DownloadStatus.Downloading
+        if (active) {
+            val percent = progressPercent(item)
+            val now = SystemClock.elapsedRealtime()
+            val lastStatus = lastNotifyStatusById[item.id]
+            val lastPercent = lastNotifyPercentById[item.id]
+            val lastTime = lastNotifyAtById[item.id] ?: 0L
+            if (lastStatus == item.status && lastPercent == percent && (now - lastTime) < progressUpdateThrottleMs) {
+                return
+            }
+            lastNotifyStatusById[item.id] = item.status
+            lastNotifyPercentById[item.id] = percent
+            lastNotifyAtById[item.id] = now
+        } else {
+            lastNotifyStatusById[item.id] = item.status
+            lastNotifyPercentById.remove(item.id)
+            lastNotifyAtById.remove(item.id)
+        }
+
+        manager.cancel(notificationId(if (active) "inactive:${item.id}" else item.id))
+        manager.notify(notificationId(if (active) item.id else "inactive:${item.id}"), buildNotification(context, item))
     }
 
     internal fun removeNotification(downloadId: String) {
         val context = appContext ?: return
+        clearTracking(downloadId)
         NotificationManagerCompat.from(context).apply {
             cancel(notificationId(downloadId))
             cancel(notificationId("inactive:$downloadId"))
@@ -145,15 +173,24 @@ internal actual object DownloadsLiveStatusPlatform {
 
                 val progress = progressPercent(item)
                 if (progress >= 0) {
-                    notificationBuilder.setProgress(100, progress, false)
+                    notificationBuilder
+                        .setSubText("$progress%")
+                        .setProgress(100, progress, false)
                 } else {
                     notificationBuilder.setProgress(100, 0, true)
                 }
             }
 
+            DownloadStatus.Completed -> {
+                notificationBuilder
+                    .setOngoing(false)
+                    .setAutoCancel(true)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setProgress(0, 0, false)
+            }
+
             DownloadStatus.Paused,
             DownloadStatus.Failed,
-            DownloadStatus.Completed,
             DownloadStatus.Queued,
             -> {
                 notificationBuilder
@@ -189,112 +226,8 @@ internal actual object DownloadsLiveStatusPlatform {
             DownloadStatus.Downloading -> {
                 val downloaded = formatBytes(item.downloadedBytes)
                 val total = item.totalBytes?.let(::formatBytes)
-                if (total != null) {
+                val baseText = if (total != null) {
                     runBlocking { getString(Res.string.downloads_live_downloading_with_total, detail, downloaded, total) }
                 } else {
                     runBlocking { getString(Res.string.downloads_live_downloading, detail, downloaded) }
-                }
-            }
-
-            DownloadStatus.Paused -> runBlocking { getString(Res.string.downloads_live_paused, detail) }
-            DownloadStatus.Failed -> item.errorMessage?.takeIf { it.isNotBlank() } ?: runBlocking { getString(Res.string.downloads_live_failed) }
-            DownloadStatus.Completed -> runBlocking { getString(Res.string.downloads_live_completed) }
-            DownloadStatus.Queued -> runBlocking { getString(Res.string.downloads_status_queued) }
-        }
-    }
-
-    private fun formatBytes(bytes: Long): String {
-        val safe = bytes.coerceAtLeast(0L).toDouble()
-        val units = runBlocking {
-            arrayOf(
-                getString(Res.string.unit_bytes_b),
-                getString(Res.string.unit_bytes_kb),
-                getString(Res.string.unit_bytes_mb),
-                getString(Res.string.unit_bytes_gb),
-                getString(Res.string.unit_bytes_tb),
-            )
-        }
-        var value = safe
-        var unitIndex = 0
-        while (value >= 1024.0 && unitIndex < units.lastIndex) {
-            value /= 1024.0
-            unitIndex += 1
-        }
-        return if (unitIndex == 0) {
-            "${value.toLong()} ${units[unitIndex]}"
-        } else {
-            "${"%.1f".format(value)} ${units[unitIndex]}"
-        }
-    }
-
-    private fun progressPercent(item: DownloadItem): Int {
-        val total = item.totalBytes?.takeIf { it > 0L } ?: return -1
-        return ((item.downloadedBytes.toDouble() / total.toDouble()) * 100.0)
-            .toInt()
-            .coerceIn(0, 100)
-    }
-
-    private fun buildActionPendingIntent(
-        context: Context,
-        action: String,
-        downloadId: String,
-        fileName: String,
-    ): PendingIntent {
-        val intent = Intent(context, DownloadsNotificationActionReceiver::class.java).apply {
-            this.action = action
-            putExtra(DownloadsNotificationActionReceiver.extraDownloadId, downloadId)
-            putExtra(AndroidDownloadScheduler.FILE_NAME, fileName)
-        }
-        return PendingIntent.getBroadcast(
-            context,
-            notificationId("$action:$downloadId"),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun ensureNotificationChannel() {
-        val context = appContext ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return
-        if (manager.getNotificationChannel(channelId) != null) return
-
-        manager.createNotificationChannel(
-            NotificationChannel(
-                channelId,
-                runBlocking { getString(Res.string.downloads_channel_name) },
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = runBlocking { getString(Res.string.downloads_channel_description) }
-            },
-        )
-    }
-
-    private fun canPostNotifications(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val permissionState = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            )
-            if (permissionState != PackageManager.PERMISSION_GRANTED) {
-                return false
-            }
-        }
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
-    }
-
-    private fun preferences(context: Context) =
-        context.getSharedPreferences(notificationsPrefName, Context.MODE_PRIVATE)
-
-    internal fun notificationId(downloadId: String): Int = (downloadId.hashCode() and Int.MAX_VALUE).coerceAtLeast(1)
-
-    private data class RenderState(
-        val status: DownloadStatus,
-        val progressPercent: Int,
-        val downloadedBucket: Long,
-        val totalBytes: Long?,
-        val errorMessage: String?,
-    )
-}
+                

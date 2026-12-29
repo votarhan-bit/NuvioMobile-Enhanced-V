@@ -339,7 +339,7 @@ internal fun MainAppContent(
         var pickerItem by remember { mutableStateOf<LibraryItem?>(null) }
         var pickerTitle by remember { mutableStateOf("") }
         var pickerTabs by remember { mutableStateOf<List<TrackingLibraryTab>>(emptyList()) }
-        var pickerMembership by remember { mutableStateOf>(emptyMap()) }
+        var pickerMembership by remember { mutableStateOf(emptyMap<String, Boolean>()) }
         var pickerPending by remember { mutableStateOf(false) }
         var pickerError by remember { mutableStateOf<String?>(null) }
         var pendingTrackingRemoval by remember { mutableStateOf<PendingTrackingMembershipRemoval?>(null) }

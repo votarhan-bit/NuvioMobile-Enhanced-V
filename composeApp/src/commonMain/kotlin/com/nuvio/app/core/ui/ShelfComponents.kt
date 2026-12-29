@@ -135,6 +135,7 @@ fun NuvioPosterCard(
     bottomLeftText: String? = null,
     isWatched: Boolean = false,
     isInLibrary: Boolean = false,
+    isDownloaded: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -242,7 +243,11 @@ fun NuvioPosterCard(
                 }
             }
 
-            NuvioPosterWatchedOverlay(isWatched = isWatched, isInLibrary = isInLibrary)
+            NuvioPosterWatchedOverlay(
+                isWatched = isWatched,
+                isInLibrary = isInLibrary,
+                isDownloaded = isDownloaded,
+            )
         }
         if (shouldShowTitleBelow) {
             Text(

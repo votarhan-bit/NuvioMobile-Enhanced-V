@@ -115,6 +115,7 @@ import com.nuvio.app.core.ui.glass.nuvioBackdropSource
 import com.nuvio.app.core.ui.glass.rememberNuvioBackdrop
 import com.nuvio.app.features.details.components.BatchDownloadDialog
 import com.nuvio.app.features.details.components.isEpisodeWatchedForNavigator
+import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.downloads.DownloadsSettingsRepository
 import com.nuvio.app.features.downloads.BatchQueueResult
 import com.nuvio.app.features.downloads.BatchDownloadCoordinator
@@ -266,6 +267,10 @@ fun MetaDetailsScreen(
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
     }.collectAsStateWithLifecycle()
+    val downloadsUiState by remember {
+        DownloadsRepository.ensureLoaded()
+        DownloadsRepository.uiState
+    }.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val watchProgressUiState by remember {
         WatchProgressRepository.ensureLoaded()
@@ -302,7 +307,7 @@ fun MetaDetailsScreen(
     val detailsScope = rememberCoroutineScope()
     var showLibraryListPicker by remember(type, id) { mutableStateOf(false) }
     var pickerTabs by remember(type, id) { mutableStateOf<List<TrackingLibraryTab>>(emptyList()) }
-    var pickerMembership by remember(type, id) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var pickerMembership by remember(type, id) { mutableStateOf(emptyMap<String, Boolean>()) }
     var pickerPending by remember(type, id) { mutableStateOf(false) }
     var pickerError by remember(type, id) { mutableStateOf<String?>(null) }
     var pendingTrackingRemoval by remember(type, id) {
@@ -524,6 +529,13 @@ fun MetaDetailsScreen(
                         item = metaPreview,
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     )
+                }
+                val isDownloaded = remember(downloadsUiState.completedItems, meta.id) {
+                    val targetId = meta.id.trim()
+                    targetId.isNotEmpty() && downloadsUiState.completedItems.any { item ->
+                        item.parentMetaId.trim() == targetId ||
+                            (!item.isEpisode && item.videoId.trim() == targetId)
+                    }
                 }
                 val openLibraryListPicker = remember(meta) {
                     {
@@ -1290,6 +1302,7 @@ fun MetaDetailsScreen(
                                                             onSaveClick = toggleSaved,
                                                             onSaveLongClick = openLibraryListPicker,
                                                             onDownloadClick = onDownloadClick,
+                                                            isDownloaded = isDownloaded,
                                                             onPlayFromStartClick = onPlayFromStartClick,
                                                             onPlayExternallyClick = onPlayExternallyClick,
                                                             userRating = titleUserRating,
@@ -1342,6 +1355,7 @@ fun MetaDetailsScreen(
                                         isPrimaryPlayEnabled = isPrimaryPlayEnabled,
                                         isSaved = isSaved,
                                         isWatched = isWatched,
+                                        isDownloaded = isDownloaded,
                                         onPrimaryPlayClick = onPrimaryPlayClick,
                                         onDownloadClick = onDownloadClick,
                                         onPlayFromStartClick = onPlayFromStartClick,
@@ -2199,6 +2213,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     isPrimaryPlayEnabled: Boolean,
     isSaved: Boolean,
     isWatched: Boolean,
+    isDownloaded: Boolean,
     onPrimaryPlayClick: () -> Unit,
     onDownloadClick: (() -> Unit)?,
     onPlayFromStartClick: (() -> Unit)?,
@@ -2297,6 +2312,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     isPrimaryPlayEnabled = isPrimaryPlayEnabled,
                     isSaved = isSaved,
                     isWatched = isWatched,
+                    isDownloaded = isDownloaded,
                     onPrimaryPlayClick = onPrimaryPlayClick,
                     onDownloadClick = onDownloadClick,
                     onPlayFromStartClick = onPlayFromStartClick,
@@ -2489,6 +2505,7 @@ private fun ConfiguredMetaSections(
     isPrimaryPlayEnabled: Boolean,
     isSaved: Boolean,
     isWatched: Boolean,
+    isDownloaded: Boolean,
     onPrimaryPlayClick: () -> Unit,
     onDownloadClick: (() -> Unit)?,
     onPlayFromStartClick: (() -> Unit)?,
@@ -2568,6 +2585,7 @@ private fun ConfiguredMetaSections(
                     shuffleEnabled = shuffleEnabled,
                     onPlayClick = onPrimaryPlayClick,
                     onDownloadClick = onDownloadClick,
+                    isDownloaded = isDownloaded,
                     onPlayLongClick = if (showManualPlayOption) onPrimaryPlayLongClick else null,
                     onShuffleClick = onShuffleClick,
                     onWatchedClick = onWatchedClick,

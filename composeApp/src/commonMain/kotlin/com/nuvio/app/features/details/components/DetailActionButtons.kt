@@ -377,3 +377,456 @@ fun DetailActions(
     onWatchedClick: () -> Unit,
     onSaveClick: () -> Unit,
     onSaveLongClick: (() -> Unit)?,
+    onDownloadClick: (() -> Unit)? = null,
+    isDownloaded: Boolean = false,
+    onPlayFromStartClick: (() -> Unit)? = null,
+    onPlayExternallyClick: (() -> Unit)? = null,
+    iconActionRow: Boolean = false,
+    userRating: Int? = null,
+    onRateClick: (() -> Unit)? = null,
+) {
+    val actionSet = detailActionSet(
+        isSaved = isSaved,
+        isWatched = isWatched,
+        isDownloaded = isDownloaded,
+        shuffleEnabled = shuffleEnabled,
+        onShuffleClick = onShuffleClick,
+        onWatchedClick = onWatchedClick,
+        onSaveClick = onSaveClick,
+        onSaveLongClick = onSaveLongClick,
+        onDownloadClick = onDownloadClick,
+        onPlayFromStartClick = onPlayFromStartClick,
+        onPlayExternallyClick = onPlayExternallyClick,
+    )
+    val shuffleAction = actionSet.shuffle
+    val watchedAction = actionSet.watched
+    val saveAction = actionSet.save
+    val iconActions = actionSet.icons
+    DetailActionButtons(
+        playLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable),
+        playEnabled = playEnabled,
+        pinnedAction = shuffleAction?.takeIf { shuffleEnabled },
+        iconActionRow = iconActionRow,
+        iconActions = iconActions,
+        secondaryActions = buildList {
+            if (!shuffleEnabled) shuffleAction?.let(::add)
+            add(watchedAction)
+            add(saveAction)
+        },
+        isTablet = isTablet,
+        onPlayClick = onPlayClick,
+        onDownloadClick = onDownloadClick.takeIf { !iconActionRow },
+        isDownloaded = isDownloaded,
+        onPlayLongClick = onPlayLongClick,
+        userRating = userRating,
+        onRateClick = onRateClick,
+    )
+}
+
+private class DetailActionSet(
+    val shuffle: DetailSecondaryAction?,
+    val watched: DetailSecondaryAction,
+    val save: DetailSecondaryAction,
+    val icons: List<DetailSecondaryAction>,
+)
+
+@Composable
+private fun detailActionSet(
+    isSaved: Boolean,
+    isWatched: Boolean,
+    isDownloaded: Boolean = false,
+    shuffleEnabled: Boolean,
+    onShuffleClick: (() -> Unit)?,
+    onWatchedClick: () -> Unit,
+    onSaveClick: () -> Unit,
+    onSaveLongClick: (() -> Unit)?,
+    onDownloadClick: (() -> Unit)?,
+    onPlayFromStartClick: (() -> Unit)?,
+    onPlayExternallyClick: (() -> Unit)?,
+): DetailActionSet {
+    val shuffleAction = onShuffleClick?.let { onClick ->
+        DetailSecondaryAction(
+            label = stringResource(if (shuffleEnabled) Res.string.shuffle_stop else Res.string.random_episode_title),
+            icon = Icons.Default.Shuffle,
+            isActive = shuffleEnabled,
+            onClick = onClick,
+        )
+    }
+    val watchedAction = DetailSecondaryAction(
+        label = stringResource(if (isWatched) Res.string.hero_mark_unwatched else Res.string.hero_mark_watched),
+        icon = if (isWatched) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+        isActive = isWatched,
+        onClick = onWatchedClick,
+    )
+    val saveAction = DetailSecondaryAction(
+        label = stringResource(if (isSaved) Res.string.hero_remove_from_library else Res.string.hero_add_to_library),
+        icon = Icons.Default.Add,
+        drawable = Res.drawable.sidebar_library.takeIf { isSaved },
+        isActive = isSaved,
+        onClick = onSaveClick,
+        onLongClick = onSaveLongClick,
+    )
+    val downloadLabel = stringResource(Res.string.details_download_action)
+    val playFromStartLabel = stringResource(Res.string.details_action_start_from_beginning)
+    val externalLabel = stringResource(Res.string.streams_open_external_player)
+    val iconActions = buildList {
+        onDownloadClick?.let { download ->
+            add(
+                DetailSecondaryAction(
+                    label = downloadLabel,
+                    icon = Icons.Rounded.Download,
+                    isActive = isDownloaded,
+                    onClick = download,
+                ),
+            )
+        }
+        onPlayFromStartClick?.let { playFromStart ->
+            add(DetailSecondaryAction(label = playFromStartLabel, icon = Icons.Rounded.Replay, onClick = playFromStart))
+        }
+        shuffleAction?.let(::add)
+        onPlayExternallyClick?.let { playExternally ->
+            add(
+                DetailSecondaryAction(
+                    label = externalLabel,
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    onClick = playExternally,
+                ),
+            )
+        }
+        add(watchedAction)
+        add(saveAction)
+    }
+    return DetailActionSet(shuffleAction, watchedAction, saveAction, iconActions)
+}
+
+@Composable
+fun TabletDetailHeroActions(
+    playLabel: String,
+    playEnabled: Boolean,
+    isSaved: Boolean,
+    isWatched: Boolean,
+    shuffleEnabled: Boolean,
+    landscape: Boolean,
+    onPlayClick: () -> Unit,
+    onPlayLongClick: (() -> Unit)?,
+    onShuffleClick: (() -> Unit)?,
+    onWatchedClick: () -> Unit,
+    onSaveClick: () -> Unit,
+    onSaveLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onDownloadClick: (() -> Unit)? = null,
+    isDownloaded: Boolean = false,
+    onPlayFromStartClick: (() -> Unit)? = null,
+    onPlayExternallyClick: (() -> Unit)? = null,
+    userRating: Int? = null,
+    onRateClick: (() -> Unit)? = null,
+) {
+    val actionSet = detailActionSet(
+        isSaved = isSaved,
+        isWatched = isWatched,
+        isDownloaded = isDownloaded,
+        shuffleEnabled = shuffleEnabled,
+        onShuffleClick = onShuffleClick,
+        onWatchedClick = onWatchedClick,
+        onSaveClick = onSaveClick,
+        onSaveLongClick = onSaveLongClick,
+        onDownloadClick = onDownloadClick,
+        onPlayFromStartClick = onPlayFromStartClick,
+        onPlayExternallyClick = onPlayExternallyClick,
+    )
+    val playPainter = appIconPainter(AppIconResource.PlayerPlay)
+    val buttonHeight = 56.dp
+    val playShape = RoundedCornerShape(40.dp)
+    val resolvedPlayLabel = if (playEnabled) playLabel else stringResource(Res.string.playback_unavailable)
+
+    if (landscape) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(TabletHeroActionGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayButton(
+                playLabel = resolvedPlayLabel,
+                playEnabled = playEnabled,
+                playPainter = playPainter,
+                playShape = playShape,
+                buttonHeight = buttonHeight,
+                isTablet = true,
+                onPlayClick = onPlayClick,
+                onPlayLongClick = onPlayLongClick,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRateClick != null) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    UserRatingStars(rating = userRating, onClick = onRateClick, starSize = TabletRatingStarSize)
+                }
+                DetailIconActionRow(
+                    actions = actionSet.icons,
+                    preferredSize = buttonHeight,
+                    preferredSpacing = 16.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                DetailIconActionRow(
+                    actions = actionSet.icons,
+                    preferredSize = buttonHeight,
+                    preferredSpacing = 16.dp,
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier.weight(2f),
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            PlayButton(
+                playLabel = resolvedPlayLabel,
+                playEnabled = playEnabled,
+                playPainter = playPainter,
+                playShape = playShape,
+                buttonHeight = buttonHeight,
+                isTablet = true,
+                onPlayClick = onPlayClick,
+                onPlayLongClick = onPlayLongClick,
+                modifier = Modifier
+                    .widthIn(max = TabletPortraitActionsMaxWidth)
+                    .fillMaxWidth(),
+            )
+            DetailIconActionRow(
+                actions = actionSet.icons,
+                preferredSize = buttonHeight,
+                preferredSpacing = 20.dp,
+                modifier = Modifier
+                    .widthIn(max = TabletPortraitActionsMaxWidth)
+                    .fillMaxWidth(),
+            )
+            onRateClick?.let { rate ->
+                UserRatingStars(rating = userRating, onClick = rate, starSize = TabletRatingStarSize)
+            }
+        }
+    }
+}
+
+private val TabletHeroActionGap = 24.dp
+private val TabletPortraitActionsMaxWidth = 520.dp
+private val TabletRatingStarSize = 34.dp
+
+@Composable
+private fun DetailIconActionRow(
+    actions: List<DetailSecondaryAction>,
+    preferredSize: Dp,
+    preferredSpacing: Dp,
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+) {
+    if (actions.isEmpty()) {
+        Spacer(modifier = modifier)
+        return
+    }
+    BoxWithConstraints(modifier = modifier) {
+        val layout = fitIconActionRow(
+            count = actions.size,
+            availableWidth = maxWidth,
+            preferredSize = preferredSize,
+            preferredSpacing = preferredSpacing,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (layout.fits) Modifier else Modifier.horizontalScroll(rememberScrollState())),
+            horizontalArrangement = Arrangement.spacedBy(
+                space = layout.spacing,
+                alignment = horizontalAlignment,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions.forEach { action ->
+                DetailIconAction(
+                    label = action.label,
+                    icon = action.icon,
+                    drawable = action.drawable,
+                    active = action.isActive,
+                    progress = 1f,
+                    size = layout.size,
+                    onClick = action.onClick,
+                    onLongClick = action.onLongClick,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DetailIconAction(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    progress: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp,
+    drawable: DrawableResource? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val glassActive = !active && isAmbientLiquidGlassActive()
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                alpha = progress
+                scaleX = 0.86f + (0.14f * progress)
+                scaleY = 0.86f + (0.14f * progress)
+            }
+            .then(
+                if (glassActive) {
+                    Modifier.ambientLiquidGlass(
+                        shape = CircleShape,
+                        tint = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        fallback = Color.Transparent,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        shape = CircleShape,
+        color = if (active) {
+            MaterialTheme.colorScheme.onBackground
+        } else if (glassActive) {
+            Color.Transparent
+        } else {
+            backdropControlColor(MaterialTheme.colorScheme.surfaceVariant)
+        },
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        tonalElevation = 6.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    role = Role.Button,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (drawable != null) {
+                Icon(
+                    painter = painterResource(drawable),
+                    contentDescription = label,
+                    modifier = Modifier.size(21.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlayButton(
+    playLabel: String,
+    playEnabled: Boolean,
+    playPainter: Painter,
+    playShape: Shape,
+    buttonHeight: Dp,
+    isTablet: Boolean,
+    onPlayClick: () -> Unit,
+    onPlayLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+        Surface(
+            modifier = modifier
+                .height(buttonHeight)
+                .then(
+                    if (playEnabled) {
+                        Modifier
+                            .clip(playShape)
+                            .background(MaterialTheme.themePalette.accentBrush())
+                    } else {
+                        Modifier
+                    },
+                ),
+            shape = playShape,
+            color = if (playEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (playEnabled) {
+                MaterialTheme.nuvio.colors.onAccent
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        enabled = playEnabled,
+                        onClick = {
+                            onPlayClick()
+                        },
+                        onLongClick = onPlayLongClick,
+                        role = Role.Button,
+                    )
+                    .height(buttonHeight),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = playPainter,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (isTablet) 20.dp else 18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = playLabel,
+                    style = if (isTablet) {
+                        MaterialTheme.typography.titleMedium
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+}
+
+private data class IconActionRowLayout(val size: Dp, val spacing: Dp, val fits: Boolean)
+
+private fun fitIconActionRow(
+    count: Int,
+    availableWidth: Dp,
+    preferredSize: Dp,
+    preferredSpacing: Dp,
+): IconActionRowLayout {
+    if (count <= 1) return IconActionRowLayout(preferredSize, preferredSpacing, true)
+    val gaps = count - 1
+    val minSpacing = 8.dp
+    val minSize = 44.dp
+    if (preferredSize * count + preferredSpacing * gaps <= availableWidth) {
+        return IconActionRowLayout(preferredSize, preferredSpacing, true)
+    }
+    val spacingAtPreferredSize = (availableWidth - preferredSize * count) / gaps
+    if (spacingAtPreferredSize >= minSpacing) {
+        return IconActionRowLayout(preferredSize, spacingAtPreferredSize, true)
+    }
+    val shrunkSize = (availableWidth - minSpacing * gaps) / count
+    return if (shrunkSize >= minSize) {
+        IconActionRowLayout(shrunkSize, minSpacing, true)
+    } else {
+        IconActionRowLayout(minSize, minSpacing, false)
+    }
+}

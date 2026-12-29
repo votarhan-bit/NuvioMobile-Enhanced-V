@@ -57,6 +57,8 @@ import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.SimklMutationRepository
 import com.nuvio.app.features.simkl.activeRewatchSessionId
 import com.nuvio.app.features.simkl.mediaReference
+import com.nuvio.app.core.ui.DownloadedContentLookup
+import com.nuvio.app.core.ui.LocalDownloadedContentLookup
 import com.nuvio.app.core.ui.LocalPosterClickAnchor
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
 import com.nuvio.app.core.ui.PosterCardStyleRepository
@@ -337,7 +339,7 @@ internal fun MainAppContent(
         var pickerItem by remember { mutableStateOf<LibraryItem?>(null) }
         var pickerTitle by remember { mutableStateOf("") }
         var pickerTabs by remember { mutableStateOf<List<TrackingLibraryTab>>(emptyList()) }
-        var pickerMembership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+        var pickerMembership by remember { mutableStateOf>(emptyMap()) }
         var pickerPending by remember { mutableStateOf(false) }
         var pickerError by remember { mutableStateOf<String?>(null) }
         var pendingTrackingRemoval by remember { mutableStateOf<PendingTrackingMembershipRemoval?>(null) }
@@ -406,6 +408,21 @@ internal fun MainAppContent(
         DownloadsRepository.ensureLoaded()
         DownloadsRepository.uiState
     }.collectMappedAsState { it.completedItems }
+    val downloadedContentLookup = remember(completedDownloads) {
+        if (completedDownloads.isEmpty()) {
+            DownloadedContentLookup.NONE
+        } else {
+            val ids = buildSet {
+                completedDownloads.forEach { item ->
+                    item.parentMetaId.trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    if (!item.isEpisode) {
+                        item.videoId.trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    }
+                }
+            }
+            DownloadedContentLookup(ids)
+        }
+    }
     val networkCondition by NetworkStatusRepository.uiState.collectMappedAsState { it.condition }
     val playbackAvailability = rememberPlaybackAvailability()
     val playbackUnavailableMessage = stringResource(Res.string.playback_unavailable_message)
@@ -679,10 +696,6 @@ internal fun MainAppContent(
         }
     }
 
-    LaunchedEffect(rootContentReady) {
-        if (ownsAppRuntime && rootContentReady) InAppLogger.info("App/Startup", "home ready")
-    }
-
     LaunchedEffect(appContentGeneration) {
         if (!ownsAppRuntime) return@LaunchedEffect
         InAppLogger.info("App/Runtime", "Starting main app runtime services")
@@ -892,17 +905,15 @@ internal fun MainAppContent(
     val showResumePromptOnLaunch by ContinueWatchingPreferencesRepository.uiState.collectMappedAsState {
         it.showResumePromptOnLaunch
     }
-    val launchIntroVisible by LaunchIntroCover.visible.collectAsStateWithLifecycle()
 
     LaunchedEffect(
         initialHomeReady,
         profileSwitchLoading,
         activeProfileIndex,
         showResumePromptOnLaunch,
-        launchIntroVisible,
     ) {
         if (!ownsAppRuntime) return@LaunchedEffect
-        if (!initialHomeReady || profileSwitchLoading || launchIntroVisible) return@LaunchedEffect
+        if (!initialHomeReady || profileSwitchLoading) return@LaunchedEffect
         if (resumePromptItem != null) return@LaunchedEffect
         if (currentRoute is StreamRoute || currentRoute is PlayerRoute || currentRoute is PartyRoute) return@LaunchedEffect
         if (showResumePromptOnLaunch) {
@@ -1713,6 +1724,7 @@ internal fun MainAppContent(
                     LocalNativeNavigationBarHidden provides (currentRoute?.hidesNavigationBar == true),
                     LocalVerticalBarPadding provides if (drawsUnderVerticalBar) verticalBarPadding else PaddingValues(),
                     LocalLibraryMembershipLookup provides libraryMembershipLookup,
+                    LocalDownloadedContentLookup provides downloadedContentLookup,
                 ) {
                 NavDisplay(
                     backStack = navBackStack,
